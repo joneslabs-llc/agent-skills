@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs network access to https://serenereader.com and a SereneReader API key from a Pro or Team plan.
 metadata:
   author: joneslabs-llc
-  version: "1.3"
+  version: "1.4"
 ---
 
 # SereneReader API
@@ -177,7 +177,7 @@ curl -sS https://serenereader.com/api/v1/usage \
 
 ## Team plans
 
-On a Team plan, a member's key reads the team's shared feed subscriptions and folders. `isRead`, `isStarred` and hidden articles are the member's own. `unreadCount` belongs to the shared subscription, so it may not match the member's own unread articles. To count a member's unread articles, fetch the articles and count `isRead: false`.
+On a Team plan, a member's key reads the team's shared feed subscriptions and folders. `isRead`, `isStarred` and hidden articles are the member's own. `unreadCount` is the member's own too: the feed's articles minus the ones the member has read. Hidden articles count as read.
 
 ## Errors
 
@@ -228,7 +228,7 @@ Feeds sometimes publish late or with older dates. If the job must never miss or 
 
 ### Unread overview
 
-Fetch `/api/v1/feeds` and add up `unreadCount`, overall or per `folder`. Sort feeds by `unreadCount` to show where the backlog is. For a Team member, count `isRead: false` in the articles instead, as [Team plans](#team-plans) explains.
+Fetch `/api/v1/feeds` and add up `unreadCount`, overall or per `folder`. Sort feeds by `unreadCount` to show where the backlog is.
 
 ### Export
 
