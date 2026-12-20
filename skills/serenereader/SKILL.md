@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs network access to https://serenereader.com and a SereneReader API key from a Pro or Team plan.
 metadata:
   author: joneslabs-llc
-  version: "1.2"
+  version: "1.3"
 ---
 
 # SereneReader API
@@ -22,21 +22,22 @@ SereneReader is an RSS reader. It fetches the user's feeds, parses them and stor
 
 Base URL: `https://serenereader.com`
 
-The API can't subscribe to or remove feeds, add a URL, mark articles read, star or hide them, manage folders, or return full article text. It has no webhooks, so poll it on a schedule. If the user asks for one of these, tell them the API doesn't support it and suggest the SereneReader app.
+The API can't subscribe to or remove feeds, add a URL, mark articles read, star or hide them, manage folders or Saved Topics, or return full article text. It has no webhooks, so poll it on a schedule. If the user asks for one of these, tell them the API doesn't support it and suggest the SereneReader app.
 
 ## Get an API key
 
 1. Sign in at https://serenereader.com. API access is on the Pro and Team plans. Free accounts can't use it.
-2. Open **Settings** and select the **API** tab.
+2. Open **Settings** and select the **API** tab (https://serenereader.com/settings#api).
 3. Enter a key name (for example `my-script`) and select **Generate key**.
 4. Copy the key. SereneReader shows it only once ("Copy this key now. You won't be able to see it again.").
 
-Keys start with `sr_live_`. Pro accounts can have up to 5 active keys, and Team accounts up to 10. The API tab also lists the endpoints, parameters and example requests. The user can revoke a key there.
+Keys start with `sr_live_`. A Pro account can have up to 5 active keys. On a Team plan, each member's account can have up to 10. The API tab also lists the endpoints, parameters and example requests. The user can revoke a key there.
 
 ### Handle the key safely
 
 - Read the key from an environment variable, such as `SERENEREADER_API_KEY`. Never hard-code it, print it, log it or commit it.
 - If the user pastes a key into the chat, use it only for the requests they asked for.
+- If a key leaks, tell the user to revoke it in **Settings** > **API** and create a new one.
 
 ## Authentication
 
@@ -50,8 +51,8 @@ The word `Bearer` is case-insensitive. A missing header, a key that doesn't star
 
 ## Rate limits
 
-- 30 requests per minute per account, shared across all of the account's keys.
-- Responses that pass authentication include `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (Unix seconds).
+- 30 requests per minute per account, shared across all of the account's keys. On a Team plan, each member's account has its own limit.
+- The limit counts requests in fixed one-minute windows. Responses that pass authentication include `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`. `X-RateLimit-Reset` is the end of the current window, in Unix seconds.
 - Over the limit, the API returns **429** with a `Retry-After` header in seconds. Wait that long, then retry.
 - When a job makes many requests, such as one request per feed, pace them to stay under the limit. Check `X-RateLimit-Remaining`.
 
@@ -82,7 +83,7 @@ curl -sS https://serenereader.com/api/v1/feeds \
 - `id` is the subscription ID. Pass it as `feedId` to `/api/v1/articles`.
 - `title` is the user's custom title if they set one, otherwise the feed's own title. Feeds are sorted by title.
 - `iconUrl` and `folder` can be `null`. `folder` is the folder name.
-- `iconUrl` is a URL to SereneReader's stored copy of the feed icon, or `null` when none is stored. It is never the publisher's own favicon URL.
+- `iconUrl` is a URL to SereneReader's stored copy of the feed icon, or `null` when none is stored. It is never the publisher's own favicon URL. The file extension varies with the image type, so use the URL as given and don't build it yourself.
 - `url` is the feed URL, not the website's home page.
 - The API doesn't report fetch errors or when a feed last published.
 
@@ -97,9 +98,9 @@ Query parameters, all optional:
 
 | Parameter | Default | Notes |
 |-----------|---------|-------|
-| `limit` | `50` | 1 to 200. A larger value returns 200. A missing, zero or non-numeric value returns 50. |
+| `limit` | `50` | 1 to 200. A larger value returns 200. A negative value returns 1. A missing, zero or non-numeric value returns 50. |
 | `offset` | `0` | Number of articles to skip, for pagination. |
-| `feedId` | | A subscription `id` from `/api/v1/feeds`. A value that isn't a valid ID gets 400 `Invalid feedId format`. A valid ID that isn't one of the user's subscriptions returns an empty list, not an error. |
+| `feedId` | | A subscription `id` from `/api/v1/feeds`. A value that isn't 24 hexadecimal characters gets 400 `Invalid feedId format`. A valid ID that isn't one of the user's subscriptions returns an empty list, not an error. |
 | `folder` | | An exact folder name, such as `Tech`. URL-encode it. An unknown folder returns an empty list. If you send `feedId` too, `feedId` wins and `folder` is ignored. |
 | `since` | | An ISO 8601 date-time. Returns articles published at or after it. **An unparseable value is ignored silently**, so the filter is dropped and every article matches. Always send a full timestamp such as `2026-11-07T00:00:00Z`. |
 
@@ -172,11 +173,11 @@ curl -sS https://serenereader.com/api/v1/usage \
 }
 ```
 
-`usage` counts the requests made with the calling key only, not the whole account. The rate limit applies to the whole account.
+`usage` counts the requests made with the calling key only, not the whole account. It includes requests that got a 400 or 429 response. The rate limit applies to the whole account.
 
 ## Team plans
 
-On a Team plan, a member's key reads the team's shared feed subscriptions and folders. `isRead`, `isStarred` and hidden articles are the member's own.
+On a Team plan, a member's key reads the team's shared feed subscriptions and folders. `isRead`, `isStarred` and hidden articles are the member's own. `unreadCount` belongs to the shared subscription, so it may not match the member's own unread articles. To count a member's unread articles, fetch the articles and count `isRead: false`.
 
 ## Errors
 
@@ -196,7 +197,7 @@ Use `statusCode` and `message`. Don't rely on `statusMessage`, which is often a 
 
 | Status | Cause | What to do |
 |--------|-------|------------|
-| 400 | `feedId` isn't a valid ID | Use an `id` from `/api/v1/feeds`. |
+| 400 | `feedId` isn't 24 hexadecimal characters | Use an `id` from `/api/v1/feeds`. |
 | 401 | Missing or malformed `Authorization` header, wrong key format, or an unknown, revoked or expired key | Check the key. Don't retry. |
 | 403 | The account's plan doesn't include API access | The user needs Pro or Team. |
 | 429 | More than 30 requests in a minute | Wait for `Retry-After` seconds. |
@@ -227,7 +228,7 @@ Feeds sometimes publish late or with older dates. If the job must never miss or 
 
 ### Unread overview
 
-Fetch `/api/v1/feeds` and add up `unreadCount`, overall or per `folder`. Sort feeds by `unreadCount` to show where the backlog is.
+Fetch `/api/v1/feeds` and add up `unreadCount`, overall or per `folder`. Sort feeds by `unreadCount` to show where the backlog is. For a Team member, count `isRead: false` in the articles instead, as [Team plans](#team-plans) explains.
 
 ### Export
 
@@ -240,3 +241,5 @@ Fetch articles with pagination and write them to the format the user wants (CSV,
 - No search by keyword. Fetch articles and filter them yourself.
 - No feed health data, such as fetch errors or last fetch time.
 - No webhooks or streaming. Poll on a schedule.
+- No Saved Topics. Topics and their matches are only in the SereneReader app.
+- No CORS. JavaScript in a web page on another site can't call the API. Call it from a server, a script or an agent.
