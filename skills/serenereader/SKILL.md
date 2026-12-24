@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs network access to https://serenereader.com and a SereneReader API key from a Pro or Team plan.
 metadata:
   author: joneslabs-llc
-  version: "1.4"
+  version: "1.5"
 ---
 
 # SereneReader API
@@ -193,13 +193,25 @@ Errors return JSON with `statusCode` and a readable `message`:
 }
 ```
 
-Use `statusCode` and `message`. Don't rely on `statusMessage`, which is often a generic value.
+Use `statusCode` and `message`. Don't rely on `statusMessage`, which is often a generic value. Some errors also carry a machine-readable code in `data.code`. Check it before you act on a 403:
+
+```json
+{
+  "error": true,
+  "url": "https://serenereader.com/api/v1/feeds",
+  "statusCode": 403,
+  "statusMessage": "Server Error",
+  "message": "This account can't be used.",
+  "data": { "error": "This account can't be used.", "code": "UNDER_13" }
+}
+```
 
 | Status | Cause | What to do |
 |--------|-------|------------|
 | 400 | `feedId` isn't 24 hexadecimal characters | Use an `id` from `/api/v1/feeds`. |
 | 401 | Missing or malformed `Authorization` header, wrong key format, or an unknown, revoked or expired key | Check the key. Don't retry. |
-| 403 | The account's plan doesn't include API access | The user needs Pro or Team. |
+| 403 | The account's plan doesn't include API access. `data.code` is absent. | The user needs Pro or Team. |
+| 403 | `data.code` is `UNDER_13`: the account can't be used | Treat this as final for the key. Don't retry, and stop using the key. The account can't sign in, and an API client can't clear this state. |
 | 429 | More than 30 requests in a minute | Wait for `Retry-After` seconds. |
 | 503 | SereneReader is in maintenance, or the rate limit service is unavailable | Retry later. |
 
