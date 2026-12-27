@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs network access to https://accesshawk.ai and an AccessHawk API key from a Hobby, Pro or Team plan.
 metadata:
   author: joneslabs-llc
-  version: "1.2"
+  version: "1.3"
 ---
 
 # AccessHawk API
@@ -114,7 +114,7 @@ Request body:
 | `provider` | string | No | Only `"anthropic"` is accepted. Leave it out. |
 | `standard` | string | No | Default `"WCAG 2.1 - AA"`. One of `WCAG 2.0 - A`, `WCAG 2.0 - AA`, `WCAG 2.0 - AAA`, `WCAG 2.1 - A`, `WCAG 2.1 - AA`, `WCAG 2.1 - AAA`, `WCAG 2.2 - A`, `WCAG 2.2 - AA`, `WCAG 2.2 - AAA`. The value must match exactly, with spaces. |
 | `webhookUrl` | string | No | A public `https://` URL. AccessHawk POSTs to it when the scan completes or fails. See [Webhooks](#webhooks). |
-| `headers` | array | No | Team plan only (otherwise 403). Extra headers the scan sends when it loads the page. Each item is `{ "type": "cookie" \| "authorization" \| "header", "key": "...", "value": "..." }`. At most 100 items. A key can have up to 1,024 characters and a value up to 16,384. The whole list must be under 192 KiB of JSON. Keys and values can't contain newlines. A list over these limits gets 400. |
+| `headers` | array | No | Team plan only (otherwise 403). Extra headers the scan sends when it loads the page. Each item is `{ "type": "cookie" \| "authorization" \| "header", "key": "...", "value": "..." }`. At most 100 items. A key can have up to 1,024 characters and a value up to 16,384. The whole list must be under 192 KiB of JSON. Keys and values can't contain newlines. A list over these limits gets 400. See [Pages behind a login](#pages-behind-a-login). |
 
 The response is **202 Accepted**:
 
@@ -123,6 +123,13 @@ The response is **202 Accepted**:
 ```
 
 The scan runs in the background. Keep the `jobId`.
+
+#### Pages behind a login
+
+On the Team plan, `headers` can carry the sign-in for the page. Set `url` to the address that the signed-in page finally loads at, because a redirect can drop the sign-in:
+
+- **`authorization` and `header` items** go only to requests with the same protocol, host and port as the scan `url`. This applies to every redirect too. After a redirect to another origin, the scan goes on without them, and it can then see the signed-out page. `http` to `https`, and `example.com` to `www.example.com`, count as another origin.
+- **`cookie` items**, and a `header` item with the key `Cookie`, follow the browser's own cookie rules instead.
 
 ### 3. Poll for the result
 
@@ -190,6 +197,7 @@ Notes on the result:
 - `overallScore`, `lighthouseScore`, `statistics` and `usage` can be `null`. Check before you use them.
 - `aiGenerated` is always `true`: an AI model wrote the issues and their advice. `model` names the model that wrote the report. If the requested model declined and another Claude model answered, `model` names the model that answered, and `usage.modelId` still names the model that was requested. Use `model` when you say which model wrote the report.
 - `screenshots.original` and `screenshots.annotated` are signed links. Each link expires 5 to 35 minutes after the response, so download the images at once if you need them. A new `GET /api/v1/scans/{jobId}` returns fresh links while the job is kept. A link is `null` when the scan has no such screenshot, or when AccessHawk hides the screenshots, for example because a security block list names the site.
+- If the result describes a login page instead of the page the user wanted, the scan saw the signed-out page. Check that the `headers` values are still valid, and that `url` doesn't redirect to another origin before the page loads. See [Pages behind a login](#pages-behind-a-login).
 - `reportUrl` opens the full report in the dashboard. The user must be signed in to see it.
 - The status endpoint keeps a finished job for at least 24 hours. A daily cleanup removes it one to two days after the scan ends. After that it returns 404 `Scan not found`, but the scan stays in the dashboard. Save the result, `scanId` and `reportUrl` when the scan completes.
 - If the scan was deleted after it completed, the job returns only `jobId`, `status` and `url`. The report is gone from the dashboard too.
