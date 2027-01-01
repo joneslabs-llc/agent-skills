@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs network access to https://accesshawk.ai and an AccessHawk API key from a Hobby, Pro or Team plan.
 metadata:
   author: joneslabs-llc
-  version: "1.3"
+  version: "1.4"
 ---
 
 # AccessHawk API
@@ -129,7 +129,7 @@ The scan runs in the background. Keep the `jobId`.
 On the Team plan, `headers` can carry the sign-in for the page. Set `url` to the address that the signed-in page finally loads at, because a redirect can drop the sign-in:
 
 - **`authorization` and `header` items** go only to requests with the same protocol, host and port as the scan `url`. This applies to every redirect too. After a redirect to another origin, the scan goes on without them, and it can then see the signed-out page. `http` to `https`, and `example.com` to `www.example.com`, count as another origin.
-- **`cookie` items**, and a `header` item with the key `Cookie`, follow the browser's own cookie rules instead.
+- **`cookie` items**, and a `header` item with the key `Cookie`, follow the browser's own cookie rules instead. The page's own scripts can't read these cookies, because the scan sets them as `HttpOnly`. A page whose scripts need to read one, such as a CSRF token that a script copies into a request, can behave as if the cookie were not there.
 
 ### 3. Poll for the result
 
